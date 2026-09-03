@@ -1,0 +1,16 @@
+{
+  "name": "placementiq",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @placementiq/api --filter @placementiq/web dev",
+    "dev:api": "pnpm --filter @placementiq/api dev",
+    "dev:web": "pnpm --filter @placementiq/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @placementiq/api db:generate",
+    "db:migrate": "pnpm --filter @placementiq/api db:migrate",
+    "db:verify": "pnpm --filter @placementiq/api db:verify"
+  }
+}
