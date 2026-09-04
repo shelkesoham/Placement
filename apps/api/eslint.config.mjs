@@ -8,7 +8,18 @@ export default tseslint.config(
   {
     files: ["**/*.ts"],
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        projectService: {
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 16,
+          allowDefaultProject: [
+            "*.config.ts",
+            "scripts/*.ts",
+            "src/*.test.ts",
+            "src/domain/*.test.ts",
+          ],
+        },
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
   },
 );

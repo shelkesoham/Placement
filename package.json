@@ -11,6 +11,7 @@
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @placementiq/api db:generate",
     "db:migrate": "pnpm --filter @placementiq/api db:migrate",
-    "db:verify": "pnpm --filter @placementiq/api db:verify"
+    "db:verify": "pnpm --filter @placementiq/api db:verify",
+    "db:verify-assessment": "pnpm --filter @placementiq/api db:verify-assessment"
   }
 }

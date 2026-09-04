@@ -5,9 +5,44 @@ import Fastify, { type FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 import type { ApiConfig } from "./config.js";
 import { onboardingSchema } from "./domain/onboarding.js";
+import {
+  AssessmentLockedError,
+  AssessmentNotFoundError,
+  ProfileRequiredError,
+  QuestionBankUnavailableError,
+  type AssessmentDataStore,
+} from "./repositories/assessment-repository.js";
 import { RoleNotFoundError, type LearnerDataStore } from "./repositories/learner-repository.js";
+import {
+  codingLanguages,
+  CodingProblemNotFoundError,
+  CodingSubmissionNotFoundError,
+  type CodingDataStore,
+} from "./repositories/coding-repository.js";
+import { Judge0UnavailableError } from "./services/judge0-client.js";
+import {
+  WrittenQuestionNotFoundError,
+  WrittenResponseNotFoundError,
+  type WrittenDataStore,
+} from "./repositories/written-repository.js";
 
 const userIdSchema = z.string().trim().min(1).max(255);
+const sessionParamsSchema = z.object({ sessionId: z.uuid() });
+const answerParamsSchema = sessionParamsSchema.extend({ questionId: z.uuid() });
+const answerBodySchema = z.object({ optionId: z.uuid() });
+const problemParamsSchema = z.object({ slug: z.string().trim().min(1).max(100) });
+const submissionParamsSchema = z.object({ submissionId: z.uuid() });
+const codingSubmissionSchema = z.object({
+  problemId: z.uuid(),
+  language: z.enum(codingLanguages),
+  sourceCode: z.string().min(1).max(100_000),
+});
+const writtenQuestionParamsSchema = z.object({ slug: z.string().trim().min(1).max(100) });
+const writtenResponseParamsSchema = z.object({ responseId: z.uuid() });
+const writtenEvaluationSchema = z.object({
+  questionId: z.uuid(),
+  answer: z.string().trim().min(30, "Write at least 30 characters so the answer can be evaluated.").max(5000),
+});
 
 function secretsMatch(provided: string | undefined, expected: string): boolean {
   if (!provided) return false;
@@ -23,6 +58,9 @@ function getUserId(request: FastifyRequest): string {
 export type BuildAppOptions = {
   config: Pick<ApiConfig, "internalApiKey" | "logLevel">;
   repository: LearnerDataStore;
+  assessments: AssessmentDataStore;
+  coding: CodingDataStore;
+  written: WrittenDataStore;
   logger?: boolean;
 };
 
@@ -66,6 +104,76 @@ export async function buildApp(options: BuildAppOptions) {
       if (!learner) return reply.code(404).send({ error: "Profile not found" });
       return { learner };
     });
+
+    protectedApi.get("/progress", async (request) => {
+      return { progress: await options.assessments.getProgress(getUserId(request)) };
+    });
+
+    protectedApi.get("/assessments/current", async (request) => {
+      return { session: await options.assessments.getCurrent(getUserId(request)) };
+    });
+
+    protectedApi.post("/assessments", async (request, reply) => {
+      const session = await options.assessments.start(getUserId(request));
+      return reply.code(201).send({ session });
+    });
+
+    protectedApi.get("/assessments/:sessionId", async (request) => {
+      const { sessionId } = sessionParamsSchema.parse(request.params);
+      return { session: await options.assessments.getById(getUserId(request), sessionId) };
+    });
+
+    protectedApi.get("/assessments/:sessionId/result", async (request) => {
+      const { sessionId } = sessionParamsSchema.parse(request.params);
+      return { result: await options.assessments.getResult(getUserId(request), sessionId) };
+    });
+
+    protectedApi.put("/assessments/:sessionId/answers/:questionId", async (request) => {
+      const { sessionId, questionId } = answerParamsSchema.parse(request.params);
+      const { optionId } = answerBodySchema.parse(request.body);
+      await options.assessments.saveAnswer(getUserId(request), sessionId, questionId, optionId);
+      return { saved: true };
+    });
+
+    protectedApi.post("/assessments/:sessionId/submit", async (request) => {
+      const { sessionId } = sessionParamsSchema.parse(request.params);
+      return { result: await options.assessments.submit(getUserId(request), sessionId) };
+    });
+
+    protectedApi.get("/coding/problems", async (request) => ({
+      problems: await options.coding.listProblems(getUserId(request)),
+    }));
+
+    protectedApi.get("/coding/problems/:slug", async (request) => {
+      const { slug } = problemParamsSchema.parse(request.params);
+      return { problem: await options.coding.getProblem(getUserId(request), slug) };
+    });
+
+    protectedApi.post("/coding/submissions", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+      const input = codingSubmissionSchema.parse(request.body);
+      const submission = await options.coding.createSubmission(getUserId(request), input);
+      return reply.code(201).send({ submission });
+    });
+
+    protectedApi.get("/coding/submissions/:submissionId", async (request) => {
+      const { submissionId } = submissionParamsSchema.parse(request.params);
+      return { submission: await options.coding.getSubmission(getUserId(request), submissionId) };
+    });
+
+    protectedApi.get("/written/questions", async (request) => ({ questions: await options.written.listQuestions(getUserId(request)) }));
+    protectedApi.get("/written/questions/:slug", async (request) => {
+      const { slug } = writtenQuestionParamsSchema.parse(request.params);
+      return { question: await options.written.getQuestion(getUserId(request), slug) };
+    });
+    protectedApi.get("/written/progress", async (request) => ({ progress: await options.written.getProgress(getUserId(request)) }));
+    protectedApi.post("/written/evaluations", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+      const input = writtenEvaluationSchema.parse(request.body);
+      return reply.code(201).send({ response: await options.written.evaluate(getUserId(request), input) });
+    });
+    protectedApi.post("/written/responses/:responseId/retry", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request) => {
+      const { responseId } = writtenResponseParamsSchema.parse(request.params);
+      return { response: await options.written.retry(getUserId(request), responseId) };
+    });
   }, { prefix: "/v1" });
 
   app.setErrorHandler((error, request, reply) => {
@@ -73,6 +181,24 @@ export async function buildApp(options: BuildAppOptions) {
       return reply.code(400).send({ error: "Validation failed", issues: error.flatten().fieldErrors });
     }
     if (error instanceof RoleNotFoundError) {
+      return reply.code(404).send({ error: error.message });
+    }
+    if (error instanceof AssessmentNotFoundError) {
+      return reply.code(404).send({ error: error.message });
+    }
+    if (error instanceof AssessmentLockedError || error instanceof ProfileRequiredError) {
+      return reply.code(409).send({ error: error.message });
+    }
+    if (error instanceof QuestionBankUnavailableError) {
+      return reply.code(503).send({ error: error.message });
+    }
+    if (error instanceof CodingProblemNotFoundError || error instanceof CodingSubmissionNotFoundError) {
+      return reply.code(404).send({ error: error.message });
+    }
+    if (error instanceof Judge0UnavailableError) {
+      return reply.code(503).send({ error: error.message });
+    }
+    if (error instanceof WrittenQuestionNotFoundError || error instanceof WrittenResponseNotFoundError) {
       return reply.code(404).send({ error: error.message });
     }
     request.log.error({ err: error }, "Request failed");

@@ -1,5 +1,6 @@
 import "server-only";
 import type { OnboardingInput } from "@/lib/onboarding";
+import { buildApiHeaders } from "./request-headers";
 
 export type Role = {
   id: string;
@@ -26,6 +27,120 @@ export type DashboardLearner = {
   roleName: string;
 };
 
+export type AssessmentOption = {
+  id: string;
+  text: string;
+  position: number;
+};
+
+export type AssessmentQuestion = {
+  id: string;
+  prompt: string;
+  difficulty: "easy" | "medium" | "hard";
+  skillName: string;
+  position: number;
+  selectedOptionId: string | null;
+  options: AssessmentOption[];
+};
+
+export type AssessmentSession = {
+  id: string;
+  status: "in_progress" | "completed" | "abandoned";
+  roleName: string;
+  startedAt: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  questionCount: number;
+  answeredCount: number;
+  questions: AssessmentQuestion[];
+};
+
+export type AssessmentSkillScore = {
+  skillId: string;
+  skillName: string;
+  correctAnswers: number;
+  totalQuestions: number;
+  percentage: number;
+  roleWeight: number;
+};
+
+export type AssessmentRecommendation = {
+  skillId: string;
+  skillName: string;
+  priority: number;
+  level: "focus" | "practice" | "maintain";
+  title: string;
+  description: string;
+};
+
+export type AssessmentResult = {
+  sessionId: string;
+  roleName: string;
+  correctAnswers: number;
+  answeredQuestions: number;
+  totalQuestions: number;
+  percentage: number;
+  generatedAt: string;
+  skillScores: AssessmentSkillScore[];
+  recommendations: AssessmentRecommendation[];
+};
+
+export type AssessmentHistoryItem = {
+  sessionId: string;
+  roleName: string;
+  correctAnswers: number;
+  totalQuestions: number;
+  percentage: number;
+  generatedAt: string;
+};
+
+export type AssessmentProgress = {
+  summary: {
+    completedAssessments: number;
+    averagePercentage: number;
+    bestPercentage: number;
+    latestPercentage: number | null;
+    changeFromPrevious: number | null;
+  };
+  latestSkillScores: AssessmentSkillScore[];
+  nextRecommendation: AssessmentRecommendation | null;
+  history: AssessmentHistoryItem[];
+};
+
+export type CodingLanguage = "python" | "javascript" | "java" | "cpp";
+export type CodingSubmission = {
+  id: string; problemId: string; language: CodingLanguage; status: string;
+  passedTests: number; totalTests: number; time: string | null; memory: number | null;
+  errorOutput: string | null; createdAt: string; completedAt: string | null;
+};
+export type CodingProblemListItem = {
+  id: string; slug: string; title: string; summary: string;
+  difficulty: "easy" | "medium" | "hard"; skillName: string; latestStatus: string | null;
+};
+export type CodingProblem = CodingProblemListItem & {
+  statement: string; inputFormat: string; outputFormat: string; constraints: string;
+  samples: Array<{ input: string; expectedOutput: string }>;
+  starters: Record<CodingLanguage, string>;
+  recentSubmissions: CodingSubmission[];
+};
+
+export type WrittenResponse = {
+  id:string; questionId:string; status:"pending"|"evaluated"|"failed"; answer:string;
+  overallScore:number|null; accuracyScore:number|null; completenessScore:number|null; clarityScore:number|null;
+  strengths:string[]; missingConcepts:string[]; feedback:string|null; improvedAnswer:string|null;
+  recommendations:string[]; failureReason:string|null; createdAt:string; evaluatedAt:string|null;
+};
+export type WrittenQuestionListItem = {
+  id:string; slug:string; title:string; prompt:string; guidance:string;
+  difficulty:"easy"|"medium"|"hard"; estimatedMinutes:number; skillName:string;
+  latestScore:number|null; attemptCount:number;
+};
+export type WrittenQuestion = WrittenQuestionListItem & { recentResponses:WrittenResponse[] };
+export type WrittenProgress = {
+  completedResponses:number; averageScore:number; bestScore:number;
+  history:Array<WrittenResponse & {questionTitle:string;questionSlug:string}>;
+};
+
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
     super(message);
@@ -35,7 +150,7 @@ export class ApiError extends Error {
 
 function getApiConfiguration() {
   const url = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
-  const key = process.env.INTERNAL_API_KEY ?? process.env.NEON_AUTH_COOKIE_SECRET;
+  const key = process.env.INTERNAL_API_KEY;
   if (!key) throw new Error("INTERNAL_API_KEY must be configured.");
   return { url, key };
 }
@@ -45,12 +160,7 @@ async function apiRequest<T>(path: string, userId: string, init?: RequestInit): 
   const response = await fetch(new URL(path, url), {
     ...init,
     cache: "no-store",
-    headers: {
-      "content-type": "application/json",
-      "x-internal-api-key": key,
-      "x-user-id": userId,
-      ...init?.headers,
-    },
+    headers: buildApiHeaders(userId, key, init),
   });
 
   if (!response.ok) {
@@ -74,4 +184,103 @@ export function saveProfile(userId: string, input: OnboardingInput) {
 export async function getDashboard(userId: string) {
   const response = await apiRequest<{ learner: DashboardLearner }>("/v1/dashboard", userId);
   return response.learner;
+}
+
+export async function getProgress(userId: string) {
+  const response = await apiRequest<{ progress: AssessmentProgress }>("/v1/progress", userId);
+  return response.progress;
+}
+
+export async function getCurrentAssessment(userId: string) {
+  const response = await apiRequest<{ session: AssessmentSession | null }>(
+    "/v1/assessments/current",
+    userId,
+  );
+  return response.session;
+}
+
+export async function startAssessment(userId: string) {
+  const response = await apiRequest<{ session: AssessmentSession }>("/v1/assessments", userId, {
+    method: "POST",
+  });
+  return response.session;
+}
+
+export async function getAssessment(userId: string, sessionId: string) {
+  const response = await apiRequest<{ session: AssessmentSession }>(
+    `/v1/assessments/${sessionId}`,
+    userId,
+  );
+  return response.session;
+}
+
+export async function getAssessmentResult(userId: string, sessionId: string) {
+  const response = await apiRequest<{ result: AssessmentResult }>(
+    `/v1/assessments/${sessionId}/result`,
+    userId,
+  );
+  return response.result;
+}
+
+export function saveAssessmentAnswer(
+  userId: string,
+  sessionId: string,
+  questionId: string,
+  optionId: string,
+) {
+  return apiRequest<{ saved: true }>(
+    `/v1/assessments/${sessionId}/answers/${questionId}`,
+    userId,
+    { method: "PUT", body: JSON.stringify({ optionId }) },
+  );
+}
+
+export async function submitAssessment(userId: string, sessionId: string) {
+  const response = await apiRequest<{ result: AssessmentResult }>(
+    `/v1/assessments/${sessionId}/submit`,
+    userId,
+    { method: "POST" },
+  );
+  return response.result;
+}
+
+export async function getCodingProblems(userId: string) {
+  const response = await apiRequest<{ problems: CodingProblemListItem[] }>("/v1/coding/problems", userId);
+  return response.problems;
+}
+
+export async function getCodingProblem(userId: string, slug: string) {
+  const response = await apiRequest<{ problem: CodingProblem }>(`/v1/coding/problems/${encodeURIComponent(slug)}`, userId);
+  return response.problem;
+}
+
+export async function createCodingSubmission(userId: string, input: {problemId:string;language:CodingLanguage;sourceCode:string}) {
+  const response = await apiRequest<{ submission: CodingSubmission }>("/v1/coding/submissions", userId, { method:"POST", body:JSON.stringify(input) });
+  return response.submission;
+}
+
+export async function getCodingSubmission(userId: string, id: string) {
+  const response = await apiRequest<{ submission: CodingSubmission }>(`/v1/coding/submissions/${id}`, userId);
+  return response.submission;
+}
+
+export async function getWrittenQuestions(userId:string) {
+  const response=await apiRequest<{questions:WrittenQuestionListItem[]}>("/v1/written/questions",userId);
+  return response.questions;
+}
+export async function getWrittenQuestion(userId:string,slug:string) {
+  const response=await apiRequest<{question:WrittenQuestion}>(`/v1/written/questions/${encodeURIComponent(slug)}`,userId);
+  return response.question;
+}
+export async function createWrittenEvaluation(userId:string,input:{questionId:string;answer:string}) {
+  const response=await apiRequest<{response:WrittenResponse}>("/v1/written/evaluations",userId,{method:"POST",body:JSON.stringify(input)});
+  return response.response;
+}
+export async function retryWrittenEvaluation(userId:string,responseId:string) {
+  const response=await apiRequest<{response:WrittenResponse}>(`/v1/written/responses/${responseId}/retry`,userId,{method:"POST"});
+  return response.response;
+}
+export async function getWrittenProgress(userId:string) {
+  const response=await apiRequest<{progress:WrittenProgress}>("/v1/written/progress",userId);
+  return response.progress;
 }

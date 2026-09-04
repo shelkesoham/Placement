@@ -8,6 +8,41 @@
       "when": 1788353766748,
       "tag": "0000_closed_roland_deschain",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1788441506866,
+      "tag": "0001_question_bank_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788443905455,
+      "tag": "0002_prevent_duplicate_active_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788458089038,
+      "tag": "0003_even_silver_sable",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788459945729,
+      "tag": "0004_living_living_lightning",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1788461570632,
+      "tag": "0005_steep_lockjaw",
+      "breakpoints": true
     }
   ]
 }

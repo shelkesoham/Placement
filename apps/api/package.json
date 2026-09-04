@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:verify": "tsx scripts/verify-database.ts"
+    "db:verify": "tsx scripts/verify-database.ts",
+    "db:verify-assessment": "tsx scripts/verify-assessment-flow.ts"
   },
   "dependencies": {
     "@fastify/helmet": "13.0.2",

@@ -1,7 +1,7 @@
 import { config as loadEnvironment } from "dotenv";
 import { defineConfig } from "drizzle-kit";
 
-loadEnvironment({ path: [".env.local", "../web/.env.local"], quiet: true });
+loadEnvironment({ path: ".env.local", quiet: true });
 
 const databaseUrl = process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_MIGRATION_URL or DATABASE_URL is required.");

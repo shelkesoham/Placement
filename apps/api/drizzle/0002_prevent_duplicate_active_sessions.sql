@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "assessment_sessions_one_active_per_user_unique" ON "assessment_sessions" USING btree ("auth_user_id") WHERE "assessment_sessions"."status" = 'in_progress';

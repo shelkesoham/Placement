@@ -1,8 +1,7 @@
 import { z } from "zod";
 declare const environmentSchema: z.ZodObject<{
     DATABASE_URL: z.ZodURL;
-    INTERNAL_API_KEY: z.ZodOptional<z.ZodString>;
-    NEON_AUTH_COOKIE_SECRET: z.ZodOptional<z.ZodString>;
+    INTERNAL_API_KEY: z.ZodString;
     API_HOST: z.ZodDefault<z.ZodString>;
     API_PORT: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
     LOG_LEVEL: z.ZodDefault<z.ZodEnum<{
@@ -14,6 +13,14 @@ declare const environmentSchema: z.ZodObject<{
         trace: "trace";
         silent: "silent";
     }>>;
+    JUDGE0_API_URL: z.ZodDefault<z.ZodURL>;
+    JUDGE0_API_KEY: z.ZodOptional<z.ZodString>;
+    JUDGE0_API_HOST: z.ZodOptional<z.ZodString>;
+    AI_EVALUATION_BASE_URL: z.ZodOptional<z.ZodURL>;
+    AI_EVALUATION_API_KEY: z.ZodOptional<z.ZodString>;
+    AI_EVALUATION_MODEL: z.ZodDefault<z.ZodString>;
+    NEON_AI_GATEWAY_BASE_URL: z.ZodOptional<z.ZodURL>;
+    NEON_AI_GATEWAY_TOKEN: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export type ApiConfig = {
     databaseUrl: string;
@@ -21,6 +28,14 @@ export type ApiConfig = {
     host: string;
     port: number;
     logLevel: z.infer<typeof environmentSchema>["LOG_LEVEL"];
+    judge0ApiUrl: string;
+    judge0ApiKey?: string;
+    judge0ApiHost?: string;
+    aiEvaluationBaseUrl?: string;
+    aiEvaluationApiKey?: string;
+    aiEvaluationModel: string;
+    neonAiGatewayBaseUrl?: string;
+    neonAiGatewayToken?: string;
 };
 export declare function readConfig(environment?: NodeJS.ProcessEnv): ApiConfig;
 export {};
