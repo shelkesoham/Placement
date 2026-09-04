@@ -119,3 +119,6 @@ pnpm db:migrate   # Apply backend migrations
 - [x] Curated written interview question bank
 - [x] AI evaluation for accuracy, completeness, and clarity
 - [x] Persisted feedback, improved answers, retry flow, and written progress
+- [x] Personalized AI generation for multiple-choice and written questions
+- [x] Generated-question validation, duplicate prevention, private drafts, and history
+- [x] Immediate MCQ scoring and Week 9 evaluation for generated written answers

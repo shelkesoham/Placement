@@ -8,6 +8,8 @@ import { CodingRepository } from "./repositories/coding-repository.js";
 import { Judge0Client } from "./services/judge0-client.js";
 import { WrittenRepository } from "./repositories/written-repository.js";
 import { OpenAiCompatibleWrittenEvaluator } from "./services/written-evaluator.js";
+import { OpenAiCompatibleQuestionGenerator } from "./services/question-generator.js";
+import { QuestionGenerationRepository } from "./repositories/question-generation-repository.js";
 
 loadEnvironment({ path: ".env.local", quiet: true });
 
@@ -21,7 +23,9 @@ const aiBaseUrl = config.aiEvaluationBaseUrl ?? (config.neonAiGatewayBaseUrl ? `
 const aiApiKey = config.aiEvaluationApiKey ?? config.neonAiGatewayToken;
 const evaluator = new OpenAiCompatibleWrittenEvaluator(aiBaseUrl, aiApiKey, config.aiEvaluationModel);
 const written = new WrittenRepository(database, evaluator);
-const app = await buildApp({ config, repository, assessments, coding, written });
+const questionGenerator = new OpenAiCompatibleQuestionGenerator(aiBaseUrl, aiApiKey, config.aiEvaluationModel);
+const generation = new QuestionGenerationRepository(database, questionGenerator);
+const app = await buildApp({ config, repository, assessments, coding, written, generation });
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, "Shutting down API");

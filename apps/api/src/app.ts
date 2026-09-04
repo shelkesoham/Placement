@@ -25,6 +25,13 @@ import {
   WrittenResponseNotFoundError,
   type WrittenDataStore,
 } from "./repositories/written-repository.js";
+import {
+  GeneratedQuestionNotFoundError,
+  GenerationProfileRequiredError,
+  GenerationLimitExceededError,
+  GenerationSkillNotAllowedError,
+  type QuestionGenerationDataStore,
+} from "./repositories/question-generation-repository.js";
 
 const userIdSchema = z.string().trim().min(1).max(255);
 const sessionParamsSchema = z.object({ sessionId: z.uuid() });
@@ -43,6 +50,14 @@ const writtenEvaluationSchema = z.object({
   questionId: z.uuid(),
   answer: z.string().trim().min(30, "Write at least 30 characters so the answer can be evaluated.").max(5000),
 });
+const generationSchema = z.object({
+  skillId: z.uuid(),
+  type: z.enum(["single_choice", "written"]),
+  difficulty: z.enum(["easy", "medium", "hard"]),
+  focus: z.string().trim().max(300).optional(),
+});
+const generatedQuestionParamsSchema = z.object({ questionId: z.uuid() });
+const generatedAnswerSchema = z.object({ optionId: z.uuid() });
 
 function secretsMatch(provided: string | undefined, expected: string): boolean {
   if (!provided) return false;
@@ -61,6 +76,7 @@ export type BuildAppOptions = {
   assessments: AssessmentDataStore;
   coding: CodingDataStore;
   written: WrittenDataStore;
+  generation: QuestionGenerationDataStore;
   logger?: boolean;
 };
 
@@ -174,6 +190,18 @@ export async function buildApp(options: BuildAppOptions) {
       const { responseId } = writtenResponseParamsSchema.parse(request.params);
       return { response: await options.written.retry(getUserId(request), responseId) };
     });
+
+    protectedApi.get("/ai-questions/options", async (request) => ({ options: await options.generation.getOptions(getUserId(request)) }));
+    protectedApi.get("/ai-questions/history", async (request) => ({ generations: await options.generation.getHistory(getUserId(request)) }));
+    protectedApi.post("/ai-questions/generate", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+      const input = generationSchema.parse(request.body);
+      return reply.code(201).send({ generation: await options.generation.generate(getUserId(request), input) });
+    });
+    protectedApi.post("/ai-questions/:questionId/answer", async (request) => {
+      const { questionId } = generatedQuestionParamsSchema.parse(request.params);
+      const { optionId } = generatedAnswerSchema.parse(request.body);
+      return { result: await options.generation.answerMcq(getUserId(request), questionId, optionId) };
+    });
   }, { prefix: "/v1" });
 
   app.setErrorHandler((error, request, reply) => {
@@ -201,6 +229,10 @@ export async function buildApp(options: BuildAppOptions) {
     if (error instanceof WrittenQuestionNotFoundError || error instanceof WrittenResponseNotFoundError) {
       return reply.code(404).send({ error: error.message });
     }
+    if (error instanceof GeneratedQuestionNotFoundError) return reply.code(404).send({ error: error.message });
+    if (error instanceof GenerationSkillNotAllowedError) return reply.code(400).send({ error: error.message });
+    if (error instanceof GenerationProfileRequiredError) return reply.code(409).send({ error: error.message });
+    if (error instanceof GenerationLimitExceededError) return reply.code(429).send({ error: error.message });
     request.log.error({ err: error }, "Request failed");
     return reply.code(500).send({ error: "Internal server error", requestId: request.id });
   });

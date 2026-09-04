@@ -39,6 +39,7 @@ export default async function DashboardPage() {
         <div className="header-actions">
           <Link className="button" href="/coding">Coding practice</Link>
           <Link className="button" href="/written">Written practice</Link>
+          <Link className="button" href="/generate">Generate question</Link>
           {hasResults && <Link className="button" href="/progress">Progress history</Link>}
           <Link className="button" href="/onboarding">Edit goal</Link>
           <AccountMenu />

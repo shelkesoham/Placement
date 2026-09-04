@@ -8,6 +8,7 @@ import type {
 import type { LearnerDataStore } from "./repositories/learner-repository.js";
 import type { CodingDataStore } from "./repositories/coding-repository.js";
 import type { WrittenDataStore } from "./repositories/written-repository.js";
+import type { QuestionGenerationDataStore } from "./repositories/question-generation-repository.js";
 
 const internalApiKey = "test-internal-api-key-that-is-long-enough";
 
@@ -90,9 +91,18 @@ function createWritten(): WrittenDataStore {
   };
 }
 
+function createGeneration(): QuestionGenerationDataStore {
+  return {
+    getOptions: vi.fn().mockResolvedValue({ targetRole: "SDE", experienceLevel: "beginner", skills: [] }),
+    generate: vi.fn(),
+    getHistory: vi.fn().mockResolvedValue([]),
+    answerMcq: vi.fn(),
+  };
+}
+
 describe("PlacementIQ API", () => {
   it("reports database health", async () => {
-    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository: createRepository(), assessments: createAssessments(), coding: createCoding(), written: createWritten(), logger: false });
+    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository: createRepository(), assessments: createAssessments(), coding: createCoding(), written: createWritten(), generation: createGeneration(), logger: false });
     const response = await app.inject({ method: "GET", url: "/health" });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ status: "ok", service: "placementiq-api" });
@@ -100,7 +110,7 @@ describe("PlacementIQ API", () => {
   });
 
   it("rejects protected endpoints without the internal key", async () => {
-    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository: createRepository(), assessments: createAssessments(), coding: createCoding(), written: createWritten(), logger: false });
+    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository: createRepository(), assessments: createAssessments(), coding: createCoding(), written: createWritten(), generation: createGeneration(), logger: false });
     const response = await app.inject({ method: "GET", url: "/v1/onboarding", headers: { "x-user-id": "user-1" } });
     expect(response.statusCode).toBe(401);
     await app.close();
@@ -108,7 +118,7 @@ describe("PlacementIQ API", () => {
 
   it("accepts authenticated server-to-server requests", async () => {
     const repository = createRepository();
-    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository, assessments: createAssessments(), coding: createCoding(), written: createWritten(), logger: false });
+    const app = await buildApp({ config: { internalApiKey, logLevel: "silent" }, repository, assessments: createAssessments(), coding: createCoding(), written: createWritten(), generation: createGeneration(), logger: false });
     const response = await app.inject({
       method: "GET",
       url: "/v1/onboarding",
@@ -127,6 +137,7 @@ describe("PlacementIQ API", () => {
       assessments,
       coding: createCoding(),
       written: createWritten(),
+      generation: createGeneration(),
       logger: false,
     });
     const response = await app.inject({
@@ -147,6 +158,7 @@ describe("PlacementIQ API", () => {
       assessments,
       coding: createCoding(),
       written: createWritten(),
+      generation: createGeneration(),
       logger: false,
     });
     const response = await app.inject({
@@ -171,6 +183,7 @@ describe("PlacementIQ API", () => {
       assessments,
       coding: createCoding(),
       written: createWritten(),
+      generation: createGeneration(),
       logger: false,
     });
     const response = await app.inject({
@@ -191,7 +204,7 @@ describe("PlacementIQ API", () => {
       title: "Sum of two integers", summary: "Add two values.", difficulty: "easy",
       skillName: "Programming fundamentals", latestStatus: null,
     }]);
-    const app = await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding,written:createWritten(),logger:false});
+    const app = await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding,written:createWritten(),generation:createGeneration(),logger:false});
     const response = await app.inject({method:"GET",url:"/v1/coding/problems",headers:{"x-internal-api-key":internalApiKey,"x-user-id":"user-1"}});
     expect(response.statusCode).toBe(200);
     expect(response.json().problems[0]).toMatchObject({slug:"sum-two-integers"});
@@ -202,7 +215,7 @@ describe("PlacementIQ API", () => {
   it("submits code for the authenticated user", async () => {
     const coding=createCoding();
     vi.mocked(coding.createSubmission).mockResolvedValue({id:"00000000-0000-4000-8000-000000000701",problemId:"00000000-0000-4000-8000-000000000501",language:"python",status:"queued",passedTests:0,totalTests:4,time:null,memory:null,errorOutput:null,createdAt:new Date(),completedAt:null});
-    const app=await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding,written:createWritten(),logger:false});
+    const app=await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding,written:createWritten(),generation:createGeneration(),logger:false});
     const response=await app.inject({method:"POST",url:"/v1/coding/submissions",headers:{"x-internal-api-key":internalApiKey,"x-user-id":"user-1"},payload:{problemId:"00000000-0000-4000-8000-000000000501",language:"python",sourceCode:"print(sum(map(int, input().split())))"}});
     expect(response.statusCode).toBe(201);
     expect(coding.createSubmission).toHaveBeenCalledWith("user-1",expect.objectContaining({language:"python"}));
@@ -212,11 +225,22 @@ describe("PlacementIQ API", () => {
   it("submits a written answer for AI evaluation", async () => {
     const written=createWritten();
     vi.mocked(written.evaluate).mockResolvedValue({id:"00000000-0000-4000-8000-000000000901",questionId:"00000000-0000-4000-8000-000000000801",status:"evaluated",answer:"A stack follows last in, first out ordering.",overallScore:82,accuracyScore:85,completenessScore:75,clarityScore:90,strengths:[],missingConcepts:[],feedback:"Good answer",improvedAnswer:"A stronger answer",recommendations:[],failureReason:null,createdAt:new Date(),evaluatedAt:new Date()});
-    const app=await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding:createCoding(),written,logger:false});
+    const app=await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding:createCoding(),written,generation:createGeneration(),logger:false});
     const response=await app.inject({method:"POST",url:"/v1/written/evaluations",headers:{"x-internal-api-key":internalApiKey,"x-user-id":"user-1"},payload:{questionId:"00000000-0000-4000-8000-000000000801",answer:"A stack follows last in, first out ordering."}});
     expect(response.statusCode).toBe(201);
     expect(response.json().response).toMatchObject({status:"evaluated",overallScore:82});
     expect(written.evaluate).toHaveBeenCalledWith("user-1",expect.objectContaining({questionId:"00000000-0000-4000-8000-000000000801"}));
+    await app.close();
+  });
+
+  it("creates a personalized AI question request", async () => {
+    const generation=createGeneration();
+    vi.mocked(generation.generate).mockResolvedValue({id:"00000000-0000-4000-8000-000000001001",type:"single_choice",difficulty:"medium",focus:null,status:"completed",skillName:"SQL and databases",failureReason:null,answerCorrect:null,createdAt:new Date(),completedAt:new Date(),question:{type:"single_choice",id:"00000000-0000-4000-8000-000000001002",prompt:"Which index supports this query?",options:[]}});
+    const app=await buildApp({config:{internalApiKey,logLevel:"silent"},repository:createRepository(),assessments:createAssessments(),coding:createCoding(),written:createWritten(),generation,logger:false});
+    const response=await app.inject({method:"POST",url:"/v1/ai-questions/generate",headers:{"x-internal-api-key":internalApiKey,"x-user-id":"user-1"},payload:{skillId:"00000000-0000-4000-8000-000000000103",type:"single_choice",difficulty:"medium"}});
+    expect(response.statusCode).toBe(201);
+    expect(response.json().generation).toMatchObject({status:"completed",type:"single_choice"});
+    expect(generation.generate).toHaveBeenCalledWith("user-1",expect.objectContaining({difficulty:"medium"}));
     await app.close();
   });
 });

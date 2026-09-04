@@ -140,6 +140,10 @@ export type WrittenProgress = {
   completedResponses:number; averageScore:number; bestScore:number;
   history:Array<WrittenResponse & {questionTitle:string;questionSlug:string}>;
 };
+export type GenerationOptions={targetRole:string;experienceLevel:string;skills:Array<{id:string;name:string;description:string}>};
+export type SafeGeneratedQuestion={type:"single_choice";id:string;prompt:string;options:Array<{id:string;text:string}>}|{type:"written";id:string;slug:string;title:string;prompt:string;guidance:string;estimatedMinutes:number};
+export type QuestionGeneration={id:string;type:"single_choice"|"written";difficulty:"easy"|"medium"|"hard";focus:string|null;status:"pending"|"completed"|"failed";skillName:string;failureReason:string|null;answerCorrect:boolean|null;createdAt:string;completedAt:string|null;question:SafeGeneratedQuestion|null};
+export type GeneratedMcqResult={correct:boolean;selectedOptionId:string;correctOptionId:string;explanation:string};
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -284,3 +288,7 @@ export async function getWrittenProgress(userId:string) {
   const response=await apiRequest<{progress:WrittenProgress}>("/v1/written/progress",userId);
   return response.progress;
 }
+export async function getGenerationOptions(userId:string){const response=await apiRequest<{options:GenerationOptions}>("/v1/ai-questions/options",userId);return response.options;}
+export async function getGenerationHistory(userId:string){const response=await apiRequest<{generations:QuestionGeneration[]}>("/v1/ai-questions/history",userId);return response.generations;}
+export async function generateQuestion(userId:string,input:{skillId:string;type:"single_choice"|"written";difficulty:"easy"|"medium"|"hard";focus?:string}){const response=await apiRequest<{generation:QuestionGeneration}>("/v1/ai-questions/generate",userId,{method:"POST",body:JSON.stringify(input)});return response.generation;}
+export async function answerGeneratedMcq(userId:string,questionId:string,optionId:string){const response=await apiRequest<{result:GeneratedMcqResult}>(`/v1/ai-questions/${questionId}/answer`,userId,{method:"POST",body:JSON.stringify({optionId})});return response.result;}

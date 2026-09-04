@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { skills, writtenQuestions, writtenResponses } from "../db/schema.js";
 import type { ModelEvaluation, WrittenEvaluator } from "../services/written-evaluator.js";
@@ -52,7 +52,13 @@ export class WrittenRepository implements WrittenDataStore {
   }
 
   async evaluate(authUserId:string,input:{questionId:string;answer:string}) {
-    const [question]=await this.db.select().from(writtenQuestions).where(and(eq(writtenQuestions.id,input.questionId),eq(writtenQuestions.isActive,true))).limit(1);
+    const [question]=await this.db.select().from(writtenQuestions).where(and(
+      eq(writtenQuestions.id,input.questionId),
+      or(
+        eq(writtenQuestions.isActive,true),
+        and(eq(writtenQuestions.source,"ai_generated"),eq(writtenQuestions.ownerAuthUserId,authUserId)),
+      ),
+    )).limit(1);
     if(!question)throw new WrittenQuestionNotFoundError();
     const id=randomUUID();
     await this.db.insert(writtenResponses).values({id,authUserId,questionId:question.id,answer:input.answer});

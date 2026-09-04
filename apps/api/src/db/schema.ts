@@ -29,6 +29,9 @@ export const writtenResponseStatus = pgEnum("written_response_status", [
   "evaluated",
   "failed",
 ]);
+export const questionReviewStatus = pgEnum("question_review_status", ["approved", "pending_review", "rejected"]);
+export const questionGenerationStatus = pgEnum("question_generation_status", ["pending", "completed", "failed"]);
+export const generatedQuestionType = pgEnum("generated_question_type", ["single_choice", "written"]);
 
 export const roles = pgTable("roles", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -78,6 +81,10 @@ export const questions = pgTable("questions", {
   type: questionType("type").notNull().default("single_choice"),
   difficulty: questionDifficulty("difficulty").notNull(),
   source: questionSource("source").notNull().default("curated"),
+  reviewStatus: questionReviewStatus("review_status").notNull().default("approved"),
+  ownerAuthUserId: text("owner_auth_user_id"),
+  generatedByModel: varchar("generated_by_model", { length: 120 }),
+  promptVersion: varchar("prompt_version", { length: 30 }),
   explanation: text("explanation").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -262,6 +269,11 @@ export const writtenQuestions = pgTable("written_questions", {
   referenceAnswer: text("reference_answer").notNull(),
   rubric: text("rubric").notNull(),
   difficulty: questionDifficulty("difficulty").notNull(),
+  source: questionSource("source").notNull().default("curated"),
+  reviewStatus: questionReviewStatus("review_status").notNull().default("approved"),
+  ownerAuthUserId: text("owner_auth_user_id"),
+  generatedByModel: varchar("generated_by_model", { length: 120 }),
+  promptVersion: varchar("prompt_version", { length: 30 }),
   estimatedMinutes: integer("estimated_minutes").notNull().default(8),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -270,6 +282,28 @@ export const writtenQuestions = pgTable("written_questions", {
   uniqueIndex("written_questions_slug_unique").on(table.slug),
   index("written_questions_active_difficulty_idx").on(table.isActive, table.difficulty),
   check("written_questions_estimated_minutes_positive", sql`${table.estimatedMinutes} between 1 and 60`),
+]);
+
+export const questionGenerations = pgTable("question_generations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  authUserId: text("auth_user_id").notNull(),
+  skillId: uuid("skill_id").notNull().references(() => skills.id, { onDelete: "restrict" }),
+  type: generatedQuestionType("type").notNull(),
+  difficulty: questionDifficulty("difficulty").notNull(),
+  focus: varchar("focus", { length: 300 }),
+  status: questionGenerationStatus("status").notNull().default("pending"),
+  generatedQuestionId: uuid("generated_question_id"),
+  model: varchar("model", { length: 120 }),
+  promptVersion: varchar("prompt_version", { length: 30 }).notNull().default("v1"),
+  failureReason: text("failure_reason"),
+  selectedOptionId: uuid("selected_option_id"),
+  isCorrect: boolean("is_correct"),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+}, (table) => [
+  index("question_generations_user_created_idx").on(table.authUserId, table.createdAt),
+  index("question_generations_skill_status_idx").on(table.skillId, table.status),
 ]);
 
 export const writtenResponses = pgTable("written_responses", {
@@ -311,3 +345,4 @@ export type CodingProblem = typeof codingProblems.$inferSelect;
 export type CodingSubmission = typeof codingSubmissions.$inferSelect;
 export type WrittenQuestion = typeof writtenQuestions.$inferSelect;
 export type WrittenResponse = typeof writtenResponses.$inferSelect;
+export type QuestionGeneration = typeof questionGenerations.$inferSelect;
