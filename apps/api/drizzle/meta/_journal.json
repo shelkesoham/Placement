@@ -57,6 +57,41 @@
       "when": 1788501772494,
       "tag": "0007_bizarre_forgotten_one",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1788538264981,
+      "tag": "0008_expanded_role_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1788538958381,
+      "tag": "0009_role_scoped_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1788539105508,
+      "tag": "0010_seed_role_content_banks",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788615158332,
+      "tag": "0011_voice_interviews_proctoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1788617480392,
+      "tag": "0012_voice_interview_difficulty",
+      "breakpoints": true
     }
   ]
 }

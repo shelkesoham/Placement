@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: placementiq-api
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @placementiq/api build
+    startCommand: pnpm --filter @placementiq/api start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_URL
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: JUDGE0_API_URL
+        value: https://ce.judge0.com
+      - key: AI_EVALUATION_BASE_URL
+        sync: false
+      - key: AI_EVALUATION_API_KEY
+        sync: false
+      - key: AI_EVALUATION_MODEL
+        value: gpt-5-mini

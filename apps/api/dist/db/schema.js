@@ -80,6 +80,10 @@ export const questionOptions = pgTable("question_options", {
     uniqueIndex("question_options_question_position_unique").on(table.questionId, table.position),
     check("question_options_position_positive", sql `${table.position} > 0`),
 ]);
+export const roleQuestions = pgTable("role_questions", {
+    roleId: uuid("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.roleId, table.questionId] })]);
 export const assessmentSessions = pgTable("assessment_sessions", {
     id: uuid("id").primaryKey().defaultRandom(),
     authUserId: text("auth_user_id").notNull(),
@@ -179,6 +183,10 @@ export const codingProblemStarters = pgTable("coding_problem_starters", {
     primaryKey({ columns: [table.problemId, table.language] }),
     check("coding_problem_starters_language_valid", sql `${table.language} in ('python', 'javascript', 'java', 'cpp')`),
 ]);
+export const roleCodingProblems = pgTable("role_coding_problems", {
+    roleId: uuid("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+    problemId: uuid("problem_id").notNull().references(() => codingProblems.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.roleId, table.problemId] })]);
 export const codingTestCases = pgTable("coding_test_cases", {
     id: uuid("id").primaryKey().defaultRandom(),
     problemId: uuid("problem_id").notNull().references(() => codingProblems.id, { onDelete: "cascade" }),
@@ -271,6 +279,10 @@ export const questionGenerations = pgTable("question_generations", {
     index("question_generations_user_created_idx").on(table.authUserId, table.createdAt),
     index("question_generations_skill_status_idx").on(table.skillId, table.status),
 ]);
+export const roleWrittenQuestions = pgTable("role_written_questions", {
+    roleId: uuid("role_id").notNull().references(() => roles.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().references(() => writtenQuestions.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.roleId, table.questionId] })]);
 export const writtenResponses = pgTable("written_responses", {
     id: uuid("id").primaryKey().defaultRandom(),
     authUserId: text("auth_user_id").notNull(),
@@ -300,4 +312,56 @@ export const writtenResponses = pgTable("written_responses", {
     check("written_responses_completeness_score_range", sql `${table.completenessScore} is null or ${table.completenessScore} between 0 and 100`),
     check("written_responses_clarity_score_range", sql `${table.clarityScore} is null or ${table.clarityScore} between 0 and 100`),
 ]);
+export const voiceInterviewSessions = pgTable("voice_interview_sessions", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    authUserId: text("auth_user_id").notNull(),
+    roleId: uuid("role_id").notNull().references(() => roles.id, { onDelete: "restrict" }),
+    difficulty: questionDifficulty("difficulty").notNull().default("easy"),
+    status: varchar("status", { length: 20 }).notNull().default("in_progress"),
+    questionCount: integer("question_count").notNull().default(5),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+}, (table) => [
+    index("voice_sessions_user_started_idx").on(table.authUserId, table.startedAt),
+    check("voice_sessions_status_valid", sql `${table.status} in ('in_progress', 'completed', 'abandoned')`),
+]);
+export const voiceInterviewQuestions = pgTable("voice_interview_questions", {
+    sessionId: uuid("session_id").notNull().references(() => voiceInterviewSessions.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().references(() => writtenQuestions.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+}, (table) => [
+    primaryKey({ columns: [table.sessionId, table.questionId] }),
+    uniqueIndex("voice_questions_session_position_unique").on(table.sessionId, table.position),
+]);
+export const voiceInterviewAnswers = pgTable("voice_interview_answers", {
+    sessionId: uuid("session_id").notNull().references(() => voiceInterviewSessions.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().references(() => writtenQuestions.id, { onDelete: "restrict" }),
+    writtenResponseId: uuid("written_response_id").references(() => writtenResponses.id, { onDelete: "set null" }),
+    transcript: text("transcript").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    wordCount: integer("word_count").notNull(),
+    fillerCount: integer("filler_count").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.sessionId, table.questionId] })]);
+export const proctoringSessions = pgTable("proctoring_sessions", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    authUserId: text("auth_user_id").notNull(),
+    contextType: varchar("context_type", { length: 20 }).notNull(),
+    contextId: uuid("context_id").notNull(),
+    status: varchar("status", { length: 20 }).notNull().default("active"),
+    cameraEnabled: boolean("camera_enabled").notNull().default(false),
+    consentedAt: timestamp("consented_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (table) => [
+    index("proctoring_sessions_user_context_idx").on(table.authUserId, table.contextId),
+    check("proctoring_context_type_valid", sql `${table.contextType} in ('assessment', 'voice')`),
+    check("proctoring_status_valid", sql `${table.status} in ('active', 'completed')`),
+]);
+export const proctoringEvents = pgTable("proctoring_events", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id").notNull().references(() => proctoringSessions.id, { onDelete: "cascade" }),
+    eventType: varchar("event_type", { length: 40 }).notNull(),
+    details: jsonb("details").$type(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("proctoring_events_session_time_idx").on(table.sessionId, table.occurredAt)]);
 //# sourceMappingURL=schema.js.map

@@ -144,6 +144,20 @@ export type GenerationOptions={targetRole:string;experienceLevel:string;skills:A
 export type SafeGeneratedQuestion={type:"single_choice";id:string;prompt:string;options:Array<{id:string;text:string}>}|{type:"written";id:string;slug:string;title:string;prompt:string;guidance:string;estimatedMinutes:number};
 export type QuestionGeneration={id:string;type:"single_choice"|"written";difficulty:"easy"|"medium"|"hard";focus:string|null;status:"pending"|"completed"|"failed";skillName:string;failureReason:string|null;answerCorrect:boolean|null;createdAt:string;completedAt:string|null;question:SafeGeneratedQuestion|null};
 export type GeneratedMcqResult={correct:boolean;selectedOptionId:string;correctOptionId:string;explanation:string};
+export type SkillProfileItem = {
+  skillId:string; skillSlug:string; skillName:string; roleWeight:number; score:number|null;
+  level:"no_evidence"|"foundation"|"developing"|"ready"|"strong";
+  confidence:"none"|"low"|"medium"|"high";
+  evidence:{assessmentScore:number|null;assessmentAttempts:number;codingScore:number|null;codingAttempts:number;codingProblemsAttempted:number;codingProblemsSolved:number;writtenScore:number|null;writtenResponses:number};
+  nextAction:string;
+};
+export type SkillProfile = {
+  roleName:string;
+  summary:{overallScore:number|null;readiness:"Not measured"|"Foundation"|"Developing"|"Interview ready"|"Strong";measuredSkills:number;totalSkills:number;strongestSkill:string|null;prioritySkill:string|null};
+  skills:SkillProfileItem[];
+};
+export type VoiceLevel="beginner"|"intermediate"|"advanced";
+export type VoiceInterviewSession={id:string;roleName:string;level:VoiceLevel;status:string;startedAt:string;completedAt:string|null;questionCount:number;answeredCount:number;questions:Array<{id:string;title:string;prompt:string;guidance:string;position:number;answer:null|{transcript:string;durationSeconds:number;wordCount:number;fillerCount:number;overallScore:number|null;feedback:string|null}}>};
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -292,3 +306,12 @@ export async function getGenerationOptions(userId:string){const response=await a
 export async function getGenerationHistory(userId:string){const response=await apiRequest<{generations:QuestionGeneration[]}>("/v1/ai-questions/history",userId);return response.generations;}
 export async function generateQuestion(userId:string,input:{skillId:string;type:"single_choice"|"written";difficulty:"easy"|"medium"|"hard";focus?:string}){const response=await apiRequest<{generation:QuestionGeneration}>("/v1/ai-questions/generate",userId,{method:"POST",body:JSON.stringify(input)});return response.generation;}
 export async function answerGeneratedMcq(userId:string,questionId:string,optionId:string){const response=await apiRequest<{result:GeneratedMcqResult}>(`/v1/ai-questions/${questionId}/answer`,userId,{method:"POST",body:JSON.stringify({optionId})});return response.result;}
+export async function getSkillProfile(userId:string){const response=await apiRequest<{profile:SkillProfile}>("/v1/skill-profile",userId);return response.profile;}
+export async function getCurrentVoiceInterview(userId:string){const response=await apiRequest<{session:VoiceInterviewSession|null}>("/v1/voice/current",userId);return response.session;}
+export async function startVoiceInterview(userId:string,level:VoiceLevel){const response=await apiRequest<{session:VoiceInterviewSession}>("/v1/voice/sessions",userId,{method:"POST",body:JSON.stringify({level})});return response.session;}
+export async function getVoiceInterview(userId:string,id:string){const response=await apiRequest<{session:VoiceInterviewSession}>(`/v1/voice/sessions/${id}`,userId);return response.session;}
+export async function saveVoiceAnswer(userId:string,id:string,input:{questionId:string;transcript:string;durationSeconds:number;wordCount:number;fillerCount:number}){const response=await apiRequest<{session:VoiceInterviewSession}>(`/v1/voice/sessions/${id}/answers`,userId,{method:"POST",body:JSON.stringify(input)});return response.session;}
+export async function completeVoiceInterview(userId:string,id:string){const response=await apiRequest<{session:VoiceInterviewSession}>(`/v1/voice/sessions/${id}/complete`,userId,{method:"POST"});return response.session;}
+export async function startProctoring(userId:string,input:{contextType:"assessment"|"voice";contextId:string;cameraEnabled:boolean}){const response=await apiRequest<{session:{id:string;status:string}}>("/v1/proctoring/sessions",userId,{method:"POST",body:JSON.stringify(input)});return response.session;}
+export function logProctoringEvent(userId:string,id:string,input:{eventType:string;details?:Record<string,string|number|boolean>}){return apiRequest<{saved:true}>(`/v1/proctoring/sessions/${id}/events`,userId,{method:"POST",body:JSON.stringify(input)});}
+export function endProctoring(userId:string,id:string){return apiRequest<{ended:true}>(`/v1/proctoring/sessions/${id}/end`,userId,{method:"POST"});}

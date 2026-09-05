@@ -10,6 +10,8 @@ import { WrittenRepository } from "./repositories/written-repository.js";
 import { OpenAiCompatibleWrittenEvaluator } from "./services/written-evaluator.js";
 import { OpenAiCompatibleQuestionGenerator } from "./services/question-generator.js";
 import { QuestionGenerationRepository } from "./repositories/question-generation-repository.js";
+import { SkillProfileRepository } from "./repositories/skill-profile-repository.js";
+import { ProctoringRepository, VoiceRepository } from "./repositories/voice-proctoring-repository.js";
 loadEnvironment({ path: ".env.local", quiet: true });
 const config = readConfig();
 const database = createDatabase(config.databaseUrl);
@@ -23,7 +25,10 @@ const evaluator = new OpenAiCompatibleWrittenEvaluator(aiBaseUrl, aiApiKey, conf
 const written = new WrittenRepository(database, evaluator);
 const questionGenerator = new OpenAiCompatibleQuestionGenerator(aiBaseUrl, aiApiKey, config.aiEvaluationModel);
 const generation = new QuestionGenerationRepository(database, questionGenerator);
-const app = await buildApp({ config, repository, assessments, coding, written, generation });
+const skillProfiles = new SkillProfileRepository(database);
+const voice = new VoiceRepository(database);
+const proctoring = new ProctoringRepository(database);
+const app = await buildApp({ config, repository, assessments, coding, written, generation, skillProfiles, voice, proctoring });
 const shutdown = async (signal) => {
     app.log.info({ signal }, "Shutting down API");
     await app.close();

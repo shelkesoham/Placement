@@ -12,6 +12,7 @@ import {
   questionOptions,
   questions,
   roles,
+  roleQuestions,
   roleSkills,
   skills,
 } from "../db/schema.js";
@@ -176,6 +177,10 @@ export class AssessmentRepository implements AssessmentDataStore {
       weight: roleSkills.weight,
     }).from(questions)
       .innerJoin(roleSkills, eq(roleSkills.skillId, questions.skillId))
+      .innerJoin(roleQuestions, and(
+        eq(roleQuestions.questionId, questions.id),
+        eq(roleQuestions.roleId, profile.roleId),
+      ))
       .where(and(
         eq(roleSkills.roleId, profile.roleId),
         eq(questions.isActive, true),

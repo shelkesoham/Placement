@@ -40,6 +40,8 @@ export default async function DashboardPage() {
           <Link className="button" href="/coding">Coding practice</Link>
           <Link className="button" href="/written">Written practice</Link>
           <Link className="button" href="/generate">Generate question</Link>
+          <Link className="button" href="/voice">Voice interview</Link>
+          <Link className="button" href="/skills">Skill profile</Link>
           {hasResults && <Link className="button" href="/progress">Progress history</Link>}
           <Link className="button" href="/onboarding">Edit goal</Link>
           <AccountMenu />
@@ -56,7 +58,7 @@ export default async function DashboardPage() {
         <p className="hero-copy">
           {hasResults
             ? `Track your evidence for ${learner.roleName}, close the weakest skill gap, and compare every new attempt with your previous result.`
-            : "Your learner profile is saved. Start the baseline diagnostic to record evidence across programming, data structures, and SQL."}
+            : `Your learner profile is saved. Start the baseline diagnostic to record evidence across the skills required for ${learner.roleName}.`}
         </p>
         <div className="profile-chips" aria-label="Current preparation profile">
           <span>{learner.roleName}</span>

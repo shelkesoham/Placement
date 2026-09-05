@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import {
   codingProblems, codingProblemStarters, codingSubmissionCases,
-  codingSubmissions, codingTestCases, skills,
+  codingSubmissions, codingTestCases, profiles, roleCodingProblems, skills,
 } from "../db/schema.js";
 import { Judge0UnavailableError, type Judge0Gateway } from "../services/judge0-client.js";
 
@@ -36,7 +36,9 @@ export class CodingRepository implements CodingDataStore {
   async listProblems(authUserId: string) {
     const rows = await this.db.select({ id:codingProblems.id, slug:codingProblems.slug, title:codingProblems.title, summary:codingProblems.summary, difficulty:codingProblems.difficulty, skillName:skills.name })
       .from(codingProblems).innerJoin(skills, eq(codingProblems.skillId, skills.id))
-      .where(eq(codingProblems.isActive, true)).orderBy(asc(codingProblems.createdAt));
+      .innerJoin(roleCodingProblems, eq(roleCodingProblems.problemId, codingProblems.id))
+      .innerJoin(profiles, and(eq(profiles.targetRoleId, roleCodingProblems.roleId), eq(profiles.authUserId, authUserId)))
+      .where(eq(codingProblems.isActive, true)).orderBy(sql`random()`);
     return Promise.all(rows.map(async row => {
       const [latest] = await this.db.select({status:codingSubmissions.status}).from(codingSubmissions)
         .where(and(eq(codingSubmissions.authUserId, authUserId), eq(codingSubmissions.problemId, row.id)))
@@ -48,6 +50,8 @@ export class CodingRepository implements CodingDataStore {
   async getProblem(authUserId: string, slug: string) {
     const [problem] = await this.db.select({ id:codingProblems.id, slug:codingProblems.slug, title:codingProblems.title, summary:codingProblems.summary, statement:codingProblems.statement, inputFormat:codingProblems.inputFormat, outputFormat:codingProblems.outputFormat, constraints:codingProblems.constraints, difficulty:codingProblems.difficulty, skillName:skills.name })
       .from(codingProblems).innerJoin(skills, eq(codingProblems.skillId, skills.id))
+      .innerJoin(roleCodingProblems, eq(roleCodingProblems.problemId, codingProblems.id))
+      .innerJoin(profiles, and(eq(profiles.targetRoleId, roleCodingProblems.roleId), eq(profiles.authUserId, authUserId)))
       .where(and(eq(codingProblems.slug,slug), eq(codingProblems.isActive,true))).limit(1);
     if (!problem) throw new CodingProblemNotFoundError();
     const [samples, starters, recent] = await Promise.all([
@@ -59,7 +63,10 @@ export class CodingRepository implements CodingDataStore {
   }
 
   async createSubmission(authUserId: string, input: {problemId:string;language:CodingLanguage;sourceCode:string}) {
-    const [problem] = await this.db.select({id:codingProblems.id}).from(codingProblems).where(and(eq(codingProblems.id,input.problemId),eq(codingProblems.isActive,true))).limit(1);
+    const [problem] = await this.db.select({id:codingProblems.id}).from(codingProblems)
+      .innerJoin(roleCodingProblems, eq(roleCodingProblems.problemId, codingProblems.id))
+      .innerJoin(profiles, and(eq(profiles.targetRoleId, roleCodingProblems.roleId), eq(profiles.authUserId, authUserId)))
+      .where(and(eq(codingProblems.id,input.problemId),eq(codingProblems.isActive,true))).limit(1);
     if (!problem) throw new CodingProblemNotFoundError();
     const tests = await this.db.select().from(codingTestCases).where(eq(codingTestCases.problemId,input.problemId)).orderBy(asc(codingTestCases.position));
     if (!tests.length) throw new CodingProblemNotFoundError("This problem has no tests configured.");

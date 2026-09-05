@@ -28,10 +28,10 @@ export default async function AssessmentPage() {
 
       <section className="assessment-intro panel">
         <p className="eyebrow">Baseline diagnostic</p>
-        <h1>Measure your current SDE foundations.</h1>
+        <h1>Measure your current role readiness.</h1>
         <p className="hero-copy">
-          Your question set is weighted across programming fundamentals, data
-          structures and algorithms, and SQL based on your target role.
+          Your question set is weighted across the skills associated with your current target role.
+          Each attempt is selected randomly from that role&apos;s 50-question bank.
         </p>
 
         <div className="assessment-facts" aria-label="Assessment details">

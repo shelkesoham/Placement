@@ -3,7 +3,8 @@ declare const environmentSchema: z.ZodObject<{
     DATABASE_URL: z.ZodURL;
     INTERNAL_API_KEY: z.ZodString;
     API_HOST: z.ZodDefault<z.ZodString>;
-    API_PORT: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
+    API_PORT: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
+    PORT: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
     LOG_LEVEL: z.ZodDefault<z.ZodEnum<{
         error: "error";
         fatal: "fatal";

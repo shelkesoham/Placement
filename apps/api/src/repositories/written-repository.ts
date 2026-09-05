@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { skills, writtenQuestions, writtenResponses } from "../db/schema.js";
+import { profiles, roleWrittenQuestions, skills, writtenQuestions, writtenResponses } from "../db/schema.js";
 import type { ModelEvaluation, WrittenEvaluator } from "../services/written-evaluator.js";
 
 export class WrittenQuestionNotFoundError extends Error {
@@ -34,7 +34,10 @@ export class WrittenRepository implements WrittenDataStore {
 
   async listQuestions(authUserId:string) {
     const rows=await this.db.select({id:writtenQuestions.id,slug:writtenQuestions.slug,title:writtenQuestions.title,prompt:writtenQuestions.prompt,guidance:writtenQuestions.guidance,difficulty:writtenQuestions.difficulty,estimatedMinutes:writtenQuestions.estimatedMinutes,skillName:skills.name})
-      .from(writtenQuestions).innerJoin(skills,eq(writtenQuestions.skillId,skills.id)).where(eq(writtenQuestions.isActive,true)).orderBy(asc(writtenQuestions.createdAt));
+      .from(writtenQuestions).innerJoin(skills,eq(writtenQuestions.skillId,skills.id))
+      .innerJoin(roleWrittenQuestions,eq(roleWrittenQuestions.questionId,writtenQuestions.id))
+      .innerJoin(profiles,and(eq(profiles.targetRoleId,roleWrittenQuestions.roleId),eq(profiles.authUserId,authUserId)))
+      .where(eq(writtenQuestions.isActive,true)).orderBy(sql`random()`);
     return Promise.all(rows.map(async row=>{
       const [summary]=await this.db.select({attemptCount:sql<number>`count(*)::int`,latestScore:sql<number|null>`(array_agg(${writtenResponses.overallScore} order by ${writtenResponses.createdAt} desc) filter (where ${writtenResponses.status} = 'evaluated'))[1]`})
         .from(writtenResponses).where(and(eq(writtenResponses.authUserId,authUserId),eq(writtenResponses.questionId,row.id)));
@@ -44,22 +47,18 @@ export class WrittenRepository implements WrittenDataStore {
 
   async getQuestion(authUserId:string,slug:string) {
     const [question]=await this.db.select({id:writtenQuestions.id,slug:writtenQuestions.slug,title:writtenQuestions.title,prompt:writtenQuestions.prompt,guidance:writtenQuestions.guidance,difficulty:writtenQuestions.difficulty,estimatedMinutes:writtenQuestions.estimatedMinutes,skillName:skills.name})
-      .from(writtenQuestions).innerJoin(skills,eq(writtenQuestions.skillId,skills.id)).where(and(eq(writtenQuestions.slug,slug),eq(writtenQuestions.isActive,true))).limit(1);
+      .from(writtenQuestions).innerJoin(skills,eq(writtenQuestions.skillId,skills.id)).where(eq(writtenQuestions.slug,slug)).limit(1);
     if(!question)throw new WrittenQuestionNotFoundError();
+    if (!(await this.canAccessQuestion(authUserId, question.id))) throw new WrittenQuestionNotFoundError();
     const recent=await this.db.select().from(writtenResponses).where(and(eq(writtenResponses.authUserId,authUserId),eq(writtenResponses.questionId,question.id))).orderBy(desc(writtenResponses.createdAt)).limit(10);
     const views=recent.map(this.toView);
     return {...question,attemptCount:views.length,latestScore:views.find(item=>item.status==="evaluated")?.overallScore??null,recentResponses:views};
   }
 
   async evaluate(authUserId:string,input:{questionId:string;answer:string}) {
-    const [question]=await this.db.select().from(writtenQuestions).where(and(
-      eq(writtenQuestions.id,input.questionId),
-      or(
-        eq(writtenQuestions.isActive,true),
-        and(eq(writtenQuestions.source,"ai_generated"),eq(writtenQuestions.ownerAuthUserId,authUserId)),
-      ),
-    )).limit(1);
+    const [question]=await this.db.select().from(writtenQuestions).where(eq(writtenQuestions.id,input.questionId)).limit(1);
     if(!question)throw new WrittenQuestionNotFoundError();
+    if (!(await this.canAccessQuestion(authUserId, question.id, question))) throw new WrittenQuestionNotFoundError();
     const id=randomUUID();
     await this.db.insert(writtenResponses).values({id,authUserId,questionId:question.id,answer:input.answer});
     return this.runEvaluation(authUserId,id,question,input.answer);
@@ -92,5 +91,15 @@ export class WrittenRepository implements WrittenDataStore {
   }
 
   private overall(result:ModelEvaluation){return Math.round(result.accuracyScore*.4+result.completenessScore*.35+result.clarityScore*.25);}
+  private async canAccessQuestion(authUserId:string,questionId:string,question?:typeof writtenQuestions.$inferSelect) {
+    const row=question ?? (await this.db.select().from(writtenQuestions).where(eq(writtenQuestions.id,questionId)).limit(1))[0];
+    if(!row)return false;
+    if(row.source==="ai_generated"&&row.ownerAuthUserId===authUserId)return true;
+    if(!row.isActive)return false;
+    const [assigned]=await this.db.select({questionId:roleWrittenQuestions.questionId}).from(roleWrittenQuestions)
+      .innerJoin(profiles,and(eq(profiles.targetRoleId,roleWrittenQuestions.roleId),eq(profiles.authUserId,authUserId)))
+      .where(eq(roleWrittenQuestions.questionId,questionId)).limit(1);
+    return Boolean(assigned);
+  }
   private toView=(row:typeof writtenResponses.$inferSelect):WrittenResponseView=>({id:row.id,questionId:row.questionId,status:row.status,answer:row.answer,overallScore:row.overallScore,accuracyScore:row.accuracyScore,completenessScore:row.completenessScore,clarityScore:row.clarityScore,strengths:row.strengths??[],missingConcepts:row.missingConcepts??[],feedback:row.feedback,improvedAnswer:row.improvedAnswer,recommendations:row.recommendations??[],failureReason:row.failureReason,createdAt:row.createdAt,evaluatedAt:row.evaluatedAt});
 }

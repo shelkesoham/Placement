@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { saveAnswerAction, submitAssessmentAction } from "@/app/assessment/actions";
 import type { AssessmentSession } from "@/lib/api/server";
+import { ProctoringMonitor } from "@/components/proctoring-monitor";
 
 function formatTime(seconds: number | null) {
   if (seconds === null) return "Calculating…";
@@ -92,6 +93,7 @@ export function AssessmentRunner({ session }: { session: AssessmentSession }) {
           {isSubmitting ? "Submitting…" : "Submit assessment"}
         </button>
       </aside>
+      <ProctoringMonitor contextType="assessment" contextId={session.id} />
 
       <section className="question-card panel">
         <div className="question-meta">

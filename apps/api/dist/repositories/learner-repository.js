@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { profiles, roles } from "../db/schema.js";
+import { assessmentSessions, profiles, roles, voiceInterviewSessions } from "../db/schema.js";
 export class RoleNotFoundError extends Error {
     constructor() {
         super("The selected role is unavailable.");
@@ -26,11 +26,17 @@ export class LearnerRepository {
             .where(and(eq(roles.id, input.targetRoleId), eq(roles.isActive, true))).limit(1);
         if (!targetRole)
             throw new RoleNotFoundError();
+        const [existing] = await this.db.select({ targetRoleId: profiles.targetRoleId })
+            .from(profiles).where(eq(profiles.authUserId, authUserId)).limit(1);
         const [profile] = await this.db.insert(profiles).values({ authUserId, ...input })
             .onConflictDoUpdate({
             target: profiles.authUserId,
             set: { ...input, onboardingCompletedAt: new Date(), updatedAt: new Date() },
         }).returning();
+        if (existing && existing.targetRoleId !== input.targetRoleId) {
+            await this.db.update(assessmentSessions).set({ status: "abandoned" }).where(and(eq(assessmentSessions.authUserId, authUserId), eq(assessmentSessions.status, "in_progress")));
+            await this.db.update(voiceInterviewSessions).set({ status: "abandoned", completedAt: new Date() }).where(and(eq(voiceInterviewSessions.authUserId, authUserId), eq(voiceInterviewSessions.status, "in_progress")));
+        }
         return profile;
     }
     async getDashboard(authUserId) {

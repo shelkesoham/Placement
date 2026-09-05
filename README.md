@@ -30,6 +30,7 @@ browser never receives the database URL or internal API key.
 - Node.js 20 or newer
 - pnpm 10
 - A Neon Postgres project with Neon Auth enabled
+- A modern browser with microphone permission for live voice transcription
 
 ## Local setup
 
@@ -44,7 +45,8 @@ browser never receives the database URL or internal API key.
 6. Configure `AI_EVALUATION_BASE_URL`, `AI_EVALUATION_API_KEY`, and
    `AI_EVALUATION_MODEL` in the API environment for written-answer grading.
    Eligible Neon AI Gateway projects may use the `NEON_AI_GATEWAY_*` variables
-   instead. The gateway beta currently requires a paid `us-east-2` project.
+   instead; verify current gateway availability for the Neon project's region
+   and plan before relying on it.
 7. Install dependencies and apply migrations:
 
 ```bash
@@ -84,6 +86,10 @@ pnpm db:generate  # Generate a backend migration
 pnpm db:migrate   # Apply backend migrations
 ```
 
+Production deployment instructions and the release checklist are in
+[`DEPLOYMENT.md`](./DEPLOYMENT.md). The included GitHub Actions workflow runs
+linting, all tests, and production builds for every pull request.
+
 ## Security notes
 
 - Never commit `.env.local` or a Neon connection string.
@@ -95,6 +101,9 @@ pnpm db:migrate   # Apply backend migrations
 - Keep the API on `127.0.0.1` locally and a private network in production.
 - Keep the cookie secret stable across deployments and rotate it deliberately.
 - Database migrations are reviewed SQL files under `apps/api/drizzle/`.
+- Proctoring requires explicit learner consent. Camera preview remains local;
+  only consent and integrity event metadata are persisted.
+- Proctoring events are review signals, not proof of misconduct.
 
 ## Current milestone
 
@@ -122,3 +131,11 @@ pnpm db:migrate   # Apply backend migrations
 - [x] Personalized AI generation for multiple-choice and written questions
 - [x] Generated-question validation, duplicate prevention, private drafts, and history
 - [x] Immediate MCQ scoring and Week 9 evaluation for generated written answers
+- [x] Unified, role-weighted Skill Profile across assessment, coding, and written evidence
+- [x] Eight career tracks with role-weighted skills and assessment-ready question coverage
+- [x] Role-scoped banks with 50 MCQs, 50 coding problems, and 30 theory questions per track
+- [x] Randomized role-aware fetching and safe invalidation of old in-progress assessments after role changes
+- [x] Sequential voice-agent interviews with Beginner, Intermediate, and Advanced role-scoped questions, browser speech recognition, editable fallback, AI scoring, and delivery metrics
+- [x] Consent-based assessment and voice proctoring for camera, fullscreen, tab, focus, copy, and paste events
+- [x] Automated CI for linting, tests, and production builds
+- [x] Separate Render API and Vercel web deployment configuration
